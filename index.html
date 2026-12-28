@@ -1,0 +1,308 @@
+<!doctype html>
+<html lang="el">
+<head>
+<meta charset="utf-8">
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
+<script src="model.js"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Έλεγχος ακάρεων μελισσιού</title>
+<meta name="claude:search" content="Εφαρμογή κινητού για μελισσοκόμους: φωτογραφίζετε μέλισσες, γόνο ή λευκό χαρτί ελέγχου και η τεχνητή νοημοσύνη αναζητά ενδείξεις βαρρόα και Tropilaelaps. Περιλαμβάνει οδηγίες δειγματοληψίας και ιστορικό ελέγχων.">
+<style>
+:root{color-scheme:light;--bg:#f3f5f1;--card:#fff;--ink:#1d2621;--mute:#56635b;--line:#cfd8d0;--acc:#f2b705;--on:#241c00;--bad:#b3261e;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141a16;--card:#1e2721;--ink:#e8eee8;--mute:#a7b5aa;--line:#38463c;--bad:#ff8a80}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141a16;--card:#1e2721;--ink:#e8eee8;--mute:#a7b5aa;--line:#38463c;--bad:#ff8a80}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:34rem;margin:auto;padding:1.25rem 1rem 2rem}
+h1{font-size:1.6rem;line-height:1.2;margin:0 0 .3rem}h2{font-size:1.1rem;margin:1.6rem 0 .5rem}
+p{margin:.4rem 0}.m{color:var(--mute);font-size:.9rem}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);gap:.4rem;margin:1rem 0 .6rem}
+button,.btn{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:.7rem .5rem;text-align:center;cursor:pointer}
+button[aria-pressed=true],.main{background:var(--acc);color:var(--on);border-color:var(--acc)}
+button:disabled{opacity:.5}
+.shoot{display:grid;grid-template-columns:2fr 1fr;gap:.5rem;margin:.8rem 0}
+input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+label:focus-within{outline:3px solid var(--ink)}
+img{max-width:100%;border-radius:10px;display:block;margin:.6rem 0}
+#go{width:100%}
+#out:not(:empty){border:2px solid var(--line);background:var(--card);border-radius:12px;padding:1rem;margin-top:.8rem}
+.v{font-size:1.2rem;font-weight:700}.hit{color:var(--bad)}
+#prev{cursor:zoom-in}canvas{width:100%;border-radius:10px;image-rendering:auto}.pair{display:grid;grid-template-columns:1fr 1fr;gap:.5rem;align-items:start}.pair img{margin:0}a{color:var(--ink)}
+details{border-top:1px solid var(--line);padding:.6rem 0}summary{font-weight:600;cursor:pointer}
+</style>
+</head>
+<body>
+<main>
+<h1>Έλεγχος ακάρεων</h1>
+<p><a class="btn" id="nav" href="#sylogi" style="display:inline-block;text-decoration:none">Συλλογή</a> <a class="btn" href="#istoriko" style="display:inline-block;text-decoration:none">Ιστορικό</a> <a class="btn" href="train.html" style="display:inline-block;text-decoration:none">Εκπαίδευση</a></p>
+<p class="m">Βαρρόα και Tropilaelaps. Η φωτογραφία δίνει ένδειξη και όχι διάγνωση. Αν δεν φαίνεται άκαρι, το μελίσσι μπορεί και πάλι να είναι προσβεβλημένο.</p>
+
+<div class="tabs" id="tabs">
+<button data-k="brood" aria-pressed="true">Γόνος</button>
+<button data-k="board" aria-pressed="false">Λευκό χαρτί</button>
+<button data-k="bees" aria-pressed="false">Μέλισσες</button>
+</div>
+<p id="tip"></p>
+<div class="shoot">
+<label class="btn main">Φωτογράφιση<input type="file" accept="image/*" capture="environment"></label>
+<label class="btn">Από συλλογή<input type="file" accept="image/*"></label>
+</div>
+<label class="btn" style="display:block">Βίντεο (κατάλληλο για Tropilaelaps)<input type="file" accept="video/*" id="vfile"></label>
+<div id="vbox" hidden><video id="vid" controls muted playsinline style="width:100%;margin-top:.6rem"></video>
+<p class="m">Σταματήστε το βίντεο εκεί όπου βλέπετε κίνηση και διαλέξτε:</p>
+<div class="tabs" style="grid-template-columns:1fr 1fr;margin:0"><button id="one">Αυτό το καρέ</button><button id="many">Βίντεο από εδώ</button></div></div>
+<img id="prev" alt="Η φωτογραφία προς έλεγχο" hidden>
+<button id="go" class="main" disabled>Έλεγχος φωτογραφίας</button>
+<p id="msg" class="m" role="status"></p>
+<div id="out"></div>
+<h2>Τα παραδείγματά μου</h2>
+<p class="m">Διαλέξτε τι θα σημειώσετε και πατήστε πάνω στο σημείο της φωτογραφίας. Ό,τι σημειώνετε αποθηκεύεται στη Συλλογή.</p>
+<div class="tabs" id="modes"><button data-m="" aria-pressed="true">Μόνο μεγέθυνση</button><button data-m="v" aria-pressed="false">Είναι βαρρόα</button><button data-m="n" aria-pressed="false">Δεν είναι άκαρι</button></div>
+<div id="exs"></div>
+<h2>Μεγέθυνση και σύγκριση</h2>
+<p class="m">Τα ύποπτα σημεία εμφανίζονται εδώ. Μπορείτε και να πατήσετε πάνω στη φωτογραφία για να μεγεθύνετε όποιο σημείο θέλετε.</p>
+<div id="zooms"></div>
+<p>Φωτογραφίες στο διαδίκτυο: <a href="https://www.google.com/search?tbm=isch&q=Varroa+destructor+on+bee+brood+macro" target="_blank" rel="noopener">βαρρόα</a>, <a href="https://www.google.com/search?tbm=isch&q=Tropilaelaps+mercedesae+mite+on+brood" target="_blank" rel="noopener">Tropilaelaps</a></p>
+<p class="m">Αποθηκεύστε μία και ανοίξτε την εδώ, για να τη δείτε δίπλα στη μεγέθυνση.</p>
+<label class="btn">Άνοιγμα φωτογραφίας αναφοράς<input type="file" accept="image/*" id="ref"></label>
+
+<h2>Πώς να ψάξετε σωστά</h2>
+<details><summary>Ξεσφράγισμα γόνου</summary><p>Ξεσφραγίστε κελιά με νύμφες (μάτια λευκά έως μοβ) με πιρούνι ή ταινία αποτρίχωσης. Παρατηρήστε τα ακάρεα που βγαίνουν στην επιφάνεια και φωτογραφίστε από κοντά.</p></details>
+<details><summary>Τίναγμα πλαισίου (bump test)</summary><p>Απομακρύνετε τις μέλισσες και χτυπήστε το πλαίσιο με γόνο πάνω από λευκό δίσκο. Είναι γρήγορο, αλλά χάνει αρκετές προσβολές και καταστρέφει λίγο γόνο.</p></details>
+<details><summary>Βαρρόα σε ενήλικες μέλισσες</summary><p>Ανακινήστε περίπου 300 μέλισσες με άχνη ζάχαρη ή σε οινόπνευμα (το οινόπνευμα τις θανατώνει). Προσέξτε να μην πάρετε τη βασίλισσα.</p></details>
+<details><summary>Πώς ξεχωρίζουν</summary><p><b>Βαρρόα:</b> καφεκόκκινο, πλατύ οβάλ, πιο φαρδύ παρά μακρύ, περίπου 1,1 × 1,6 mm, κινείται αργά.</p><p><b>Tropilaelaps:</b> ανοιχτό καφεκόκκινο, στενόμακρο, περίπου 1 × 0,6 mm, τρέχει γρήγορα πάνω στην κηρήθρα.</p></details>
+<details><summary>Αν υποψιάζεστε Tropilaelaps</summary><p>Ειδοποιήστε αμέσως την Κτηνιατρική Υπηρεσία της περιοχής σας. Κρατήστε δείγμα ακάρεων σε οινόπνευμα και μη μετακινήσετε μελίσσια, πλαίσια ή βασίλισσες.</p></details>
+
+</main>
+<main id="coll" hidden>
+<p><a class="btn" href="#elegchos" style="display:inline-block;text-decoration:none">Πίσω στον έλεγχο</a></p>
+<h1>Συλλογή</h1>
+<p class="m">Σύρετε μια εικόνα σε άλλη κατηγορία για να τη μετακινήσετε. Δεξί κλικ (στο κινητό, παρατεταμένο πάτημα) για αφαίρεση. Σε κάθε νέο έλεγχο στέλνονται ως παραδείγματα οι 6 πιο πρόσφατες από κάθε είδος.</p>
+</main>
+<main id="hist" hidden>
+<p><a class="btn" href="#elegchos" style="display:inline-block;text-decoration:none">Πίσω στον έλεγχο</a></p>
+<h1>Ιστορικό</h1>
+<p class="m">Δεξί κλικ σε μια φωτογραφία (στο κινητό, παρατεταμένο πάτημα) για αφαίρεση. Κρατούνται οι 30 πιο πρόσφατοι έλεγχοι.</p>
+<div id="log"></div>
+</main>
+<dialog id="ask" style="background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:12px"><p id="q"></p><button id="no">Όχι</button> <button id="yes" class="main">Ναι, αφαίρεση</button></dialog>
+<script>
+const $=id=>document.getElementById(id);
+const tips={brood:'Ξεσφραγίστε κελιά και φωτογραφίστε από 10–15 cm, με ήλιο πίσω σας.',board:'Φωτογραφίστε κάθετα τον λευκό δίσκο ή το χαρτί. Όσο πιο κοντά, τόσο καλύτερα.',bees:'Λίγες μέλισσες, κοντινή και καθαρή λήψη. Είναι ο λιγότερο αξιόπιστος έλεγχος, ειδικά για Tropilaelaps.'};
+const names={brood:'Γόνος',board:'Λευκό χαρτί',bees:'Μέλισσες'};
+let kind='brood',blob=null,sample=null,busy=false,pick=0,full=null,refUrl='';
+function zoom(x,y,size,title){
+  const side=Math.min(size,full.width,full.height),c=document.createElement('canvas');c.width=c.height=480;
+  const sx=Math.max(0,Math.min(full.width-side,x*full.width-side/2)),sy=Math.max(0,Math.min(full.height-side,y*full.height-side/2));
+  c.getContext('2d').drawImage(full,sx,sy,side,side,0,0,480,480);
+  const h=document.createElement('p'),pair=document.createElement('div'),img=document.createElement('img');
+  h.textContent=title;pair.className='pair';img.className='refimg';img.alt='Φωτογραφία αναφοράς';img.hidden=!refUrl;if(refUrl)img.src=refUrl;
+  pair.append(c,img);
+  const tags=document.createElement('div');tags.className='tabs';
+  const small=document.createElement('canvas');small.width=small.height=200;small.getContext('2d').drawImage(c,0,0,200,200);
+  const url=small.toDataURL('image/jpeg',.85);
+  for(const[k,label]of[['v','Βαρρόα'],['t','Tropilaelaps'],['n','Όχι άκαρι']]){
+    const b=document.createElement('button');b.textContent=label;b.setAttribute('aria-pressed','false');
+    b.onclick=()=>{
+      for(const key of['v','t','n'])marks[key]=marks[key].filter(u=>u!==url);
+      marks[k]=[...marks[k],url].slice(-100);keep();
+      for(const o of tags.children)o.setAttribute('aria-pressed',o===b);
+      if(k==='v')circle(x,y);
+    };
+    tags.append(b);
+  }
+  $('zooms').append(h,pair,tags);
+}
+document.addEventListener('change',e=>{
+  if(e.target.id!=='ref'||!e.target.files[0])return;
+  if(refUrl)URL.revokeObjectURL(refUrl);refUrl=URL.createObjectURL(e.target.files[0]);
+  for(const i of document.querySelectorAll('.refimg')){i.src=refUrl;i.hidden=false}
+});
+$('tip').textContent=tips[kind];
+$('tabs').onclick=e=>{const k=e.target.dataset.k;if(!k)return;kind=k;$('tip').textContent=tips[k];for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.dataset.k===k)};
+const ready=()=>$('go').disabled=!(blob&&sample&&!busy);
+let mode='',marks={v:[],t:[],n:[]};
+try{const m=JSON.parse(localStorage.getItem('mitemarks'));if(m&&m.v&&m.n)marks={t:[],...m}}catch(e){}
+function showMarks(){
+  $('exs').textContent='';
+  for(const[k,label]of[['v','Βαρρόα'],['t','Tropilaelaps'],['n','Όχι άκαρι']]){
+    const h=document.createElement('p'),row=document.createElement('div');h.textContent=`${label}: ${marks[k].length}`;row.style.cssText='display:flex;flex-wrap:wrap;gap:.4rem';
+    marks[k].forEach((u,i)=>{const b=document.createElement('button'),im=document.createElement('img');b.style.padding='0';b.setAttribute('aria-label','Εικόνα συλλογής');im.src=u;im.alt=label;im.width=64;im.style.margin='0';b.append(im);drag(b,k,u);row.append(b)});
+    const box=document.createElement('section');box.dataset.k=k;box.style.cssText='border:2px dashed var(--line);border-radius:10px;padding:0 .6rem .6rem;min-height:6rem;margin:.6rem 0';box.append(h,row,importer(k));$('exs').append(box);
+  }
+}
+function drag(b,k,u){
+  b.style.touchAction='none';b.style.userSelect='none';b.style.webkitTouchCallout='none';b.firstChild.draggable=false;
+  let start=null,moved=false,timer;
+  const ask=()=>{clearTimeout(timer);start=null;pending={k,u};$('q').textContent='Να αφαιρεθεί η εικόνα από τη Συλλογή;';if(!$('ask').open)$('ask').showModal()};
+  const end=()=>{clearTimeout(timer);start=null;b.style.transform='';b.style.pointerEvents='';b.style.position=''};
+  b.oncontextmenu=e=>{e.preventDefault();end();ask()};
+  b.onkeydown=e=>{if(e.key==='Delete')ask()};
+  b.onpointerdown=e=>{if(e.button)return;start={x:e.clientX,y:e.clientY};moved=false;b.setPointerCapture(e.pointerId);if(e.pointerType==='touch')timer=setTimeout(ask,700)};
+  b.onpointermove=e=>{if(!start)return;const x=e.clientX-start.x,y=e.clientY-start.y;if(!moved&&Math.hypot(x,y)<10)return;moved=true;clearTimeout(timer);b.style.position='relative';b.style.zIndex=20;b.style.transform=`translate(${x}px,${y}px)`};
+  b.onpointerup=e=>{if(!start)return;b.style.pointerEvents='none';const to=moved&&document.elementFromPoint(e.clientX,e.clientY)?.closest('section[data-k]')?.dataset.k;end();
+    if(to&&to!==k){marks[k]=marks[k].filter(v=>v!==u);marks[to]=[...marks[to],u].slice(-100);keep()}};
+  b.onpointercancel=end;
+}
+let pending=null;
+$('yes').onclick=()=>{if(pending?.entry){log=log.filter(x=>x!==pending.entry);if(current===pending.entry)current=null;store();show()}
+else if(pending){marks[pending.k]=marks[pending.k].filter(v=>v!==pending.u);keep()}pending=null;$('ask').close()};
+$('no').onclick=()=>{pending=null;$('ask').close()};
+function importer(k){
+  const l=document.createElement('label'),i=document.createElement('input');l.className='btn';l.style.cssText='display:inline-block;margin-top:.5rem';
+  i.type='file';i.accept='image/*';i.multiple=true;l.append('Εισαγωγή εικόνων',i);
+  i.onchange=async e=>{e.stopPropagation();let bad=0;
+    for(const f of[...i.files].slice(0,100)){
+      try{const bm=await createImageBitmap(f),c=document.createElement('canvas');c.width=c.height=200;const g=c.getContext('2d'),s=200/Math.max(bm.width,bm.height);
+        g.fillStyle='#fff';g.fillRect(0,0,200,200);g.drawImage(bm,(200-bm.width*s)/2,(200-bm.height*s)/2,bm.width*s,bm.height*s);
+        marks[k]=[...marks[k],c.toDataURL('image/jpeg',.85)].slice(-100)}catch(err){bad++}
+    }
+    keep();if(bad)alertText(bad);
+  };
+  return l;
+}
+function alertText(n){const p=document.createElement('p');p.textContent=`${n} αρχεία δεν άνοιξαν.`;$('exs').append(p)}
+function keep(){let full_=false;try{localStorage.setItem('mitemarks',JSON.stringify(marks))}catch(e){full_=true}showMarks();if(full_){const p=document.createElement('p');p.className='hit';p.textContent='Ο χώρος του browser γέμισε. Οι τελευταίες αλλαγές δεν αποθηκεύτηκαν. Αφαιρέστε εικόνες από τη Συλλογή ή το Ιστορικό.';$('exs').prepend(p)}}
+function mark(x,y){
+  const side=Math.max(full.width,full.height)/14,c=document.createElement('canvas');c.width=c.height=200;
+  c.getContext('2d').drawImage(full,x*full.width-side/2,y*full.height-side/2,side,side,0,0,200,200);
+  marks[mode]=[...marks[mode],c.toDataURL('image/jpeg',.85)].slice(-100);keep();
+}
+async function tiles(ex){
+  const free=(await sample.limits()).images.maxCount-(ex?1:0);
+  if(!clip){const b=await new Promise(f=>full.toBlob(f,'image/jpeg',.95));return[{b,x:0,y:0,w:1,h:1}]}
+  if(clip)return clip.slice(0,Math.max(1,free)).map(c=>({b:c.b,c:c.c,x:0,y:0,w:1,h:1}));
+  if(free<2)return[{b:blob,x:0,y:0,w:1,h:1}];
+  const wide=full.width>=full.height,cols=free>=4||wide?2:1,rows=free>=4||!wide?2:1,out=[];
+  for(let r=0;r<rows;r++)for(let q=0;q<cols;q++){
+    const w=1/cols,h=1/rows,c=document.createElement('canvas'),sw=w*full.width,sh=h*full.height,k=Math.min(1,1600/Math.max(sw,sh));
+    c.width=sw*k;c.height=sh*k;c.getContext('2d').drawImage(full,q*sw,r*sh,sw,sh,0,0,c.width,c.height);
+    out.push({b:await new Promise(f=>c.toBlob(f,'image/jpeg',.92)),x:q*w,y:r*h,w,h});
+  }
+  return out;
+}
+async function examples(){
+  return null;
+  if(!marks.v.length&&!marks.t.length&&!marks.n.length)return null;
+  if((await sample.limits()).images.maxCount<2)return null;
+  const c=document.createElement('canvas');c.width=1200;c.height=600;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1200,600);
+  for(const[row,k]of[[0,'v'],[1,'t'],[2,'n']])for(const[i,u]of marks[k].slice(-6).entries()){const im=new Image();im.src=u;await im.decode();g.drawImage(im,i*200+2,row*200+2,196,196)}
+  return new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+}
+$('modes').onclick=e=>{const m=e.target.dataset.m;if(m===undefined)return;mode=m;for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.m===m)};
+showMarks();
+$('coll').append($('exs'));
+function route(){const c=location.hash==='#sylogi',i=location.hash==='#istoriko';$('coll').hidden=!c;$('hist').hidden=!i;document.querySelector('main').hidden=c||i;scrollTo(0,0)}
+addEventListener('hashchange',route);route();
+$('prev').onclick=e=>{const r=$('prev').getBoundingClientRect();if(mode)mark((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+  if(mode==='v')circle((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);zoom((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,Math.max(full.width,full.height)/8,'Σημείο που επιλέξατε')};
+document.querySelectorAll('input[type=file]:not(#ref):not([multiple])').forEach(i=>i.onchange=async()=>{
+  const f=i.files[0];i.value='';if(!f)return;const n=++pick;
+  blob=null;current=null;clip=null;$('vbox').hidden=true;$('vid').pause();$('prev').hidden=true;$('out').textContent='';$('zooms').textContent='';ready();
+  try{
+    const bm=await createImageBitmap(f),s=Math.min(1,1800/Math.max(bm.width,bm.height));
+    const c=document.createElement('canvas');c.width=bm.width*s;c.height=bm.height*s;
+    c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
+    const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+    if(n!==pick)return;
+    blob=b;full=bm;$('prev').src=c.toDataURL('image/jpeg',.8);$('prev').hidden=false;$('msg').textContent='';
+  }catch(e){$('msg').textContent='Η φωτογραφία δεν άνοιξε. Δοκιμάστε άλλη σε μορφή JPG ή PNG.'}
+  ready();
+});
+(async()=>{
+  try{const s=await window.claude?.use('sample');if(s&&(await s.limits()).images)sample=s}catch(e){}
+  if(!sample)$('msg').textContent='Δεν βρέθηκε το μοντέλο. Ανεβάστε τα model.onnx και classes.json δίπλα στο index.html.';
+  ready();
+})();
+function circle(x,y){
+  const img=$('prev'),c=document.createElement('canvas'),go=()=>{
+    c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);
+    g.strokeStyle='#e00000';g.lineWidth=Math.max(3,c.width/250);g.beginPath();g.arc(x*c.width,y*c.height,Math.max(c.width,c.height)/45,0,7);g.stroke();
+    img.src=c.toDataURL('image/jpeg',.85);
+    return img.decode().then(snap);
+  };
+  drawing=drawing.then(()=>img.decode()).then(go).catch(()=>{});
+}
+let drawing=Promise.resolve();
+function add(text,cls){const p=document.createElement('p');p.textContent=text;if(cls)p.className=cls;$('out').append(p)}
+const verdicts={varroa:'Πιθανή βαρρόα',tropi:'Πιθανό Tropilaelaps',both:'Πιθανή βαρρόα και Tropilaelaps',none:'Δεν εντοπίστηκε άκαρι σε αυτή τη φωτογραφία',unclear:'Η φωτογραφία δεν αρκεί για συμπέρασμα'};
+$('go').onclick=async()=>{
+  busy=true;ready();const n=pick,k=kind;$('out').textContent='';$('msg').textContent='Γίνεται ανάλυση, περιμένετε λίγο…';
+  try{
+    const ex=await examples();
+    const T=await tiles(ex);
+    const r=await sample.json(`Είσαι ειδικός στην υγεία των μελισσών. Η εικόνα δηλώθηκε ως: ${names[k]}. Ψάξε για Varroa destructor (πλατύ οβάλ, πιο φαρδύ από μακρύ) και Tropilaelaps (στενόμακρο, περίπου 1x0,6 mm). Μη μαντεύεις: γύρη, σταγόνες πρόπολης, ψίχουλα κεριού, μάτια μελισσών και ψείρα των μελισσών (Braula) μπερδεύονται εύκολα. Αν η ανάλυση ή η εστίαση δεν αρκεί, ή η εικόνα δεν δείχνει μέλισσες, γόνο ή δίσκο, απάντησε unclear. Απάντησε μόνο με JSON: {"result":"varroa|tropi|both|none|unclear","confidence":"χαμηλή|μέτρια|υψηλή","seen":"τι βλέπεις και πού, σύντομα, στα ελληνικά","next":"το επόμενο βήμα, στα ελληνικά","spots":[{"type":"varroa|tropi|other","tile":1,"x":0.5,"y":0.5,"size":0.1,"why":"γιατί είναι ύποπτο, στα ελληνικά"}]}. ${clip?`Οι ${T.length} εικόνες προς έλεγχο είναι διαδοχικά καρέ βίντεο με διαφορά 0,2 δευτερολέπτων. Σύγκρινέ τα για μικρά στενόμακρα ακάρεα που μετακινούνται γρήγορα (Tropilaelaps). Στο tile βάλε τον αριθμό του καρέ.`:`Οι ${T.length} εικόνες προς έλεγχο είναι τμήματα της ίδιας φωτογραφίας, με σειρά από αριστερά προς δεξιά και από πάνω προς κάτω. `} Εξέτασε κάθε τμήμα προσεκτικά. Στο spots βάλε έως 12 ύποπτα σημεία: tile ο αριθμός του τμήματος (από 1), x,y μέσα στο τμήμα το κέντρο ως κλάσμα πλάτους και ύψους από πάνω αριστερά, size το μέγεθος ως κλάσμα της μεγαλύτερης πλευράς. Αν δεν υπάρχουν, κενή λίστα.${ex?' Οι προηγούμενες εικόνες είναι αυτές που ελέγχεις. Η τελευταία είναι πίνακας παραδειγμάτων του μελισσοκόμου: πρώτη σειρά όσα σημείωσε ως βαρρόα, δεύτερη ως Tropilaelaps, τρίτη όσα δεν είναι άκαρι. Χρησιμοποίησέ τα μόνο για σύγκριση και μην τα αναφέρεις ως ευρήματα.':''}`,{images:ex?[...T.map(t=>t.b),ex]:T.map(t=>t.b),modelTier:'complex',cache:false});
+    if(n!==pick){$('msg').textContent='';return}
+    const res=verdicts[r.result]?r.result:'unclear',hit=['varroa','tropi','both'].includes(res);
+    add(verdicts[res],'v'+(hit?' hit':''));
+    add('Βεβαιότητα: '+r.confidence,'m');add(String(r.seen));add(String(r.next));
+    if(res==='tropi'||res==='both')add('Ειδοποιήστε την Κτηνιατρική Υπηρεσία και μη μετακινήσετε μελίσσια ή πλαίσια.','hit');
+    if(res==='none')add('Αυτό δεν σημαίνει ότι το μελίσσι είναι καθαρό. Κάντε και δειγματοληψία.','m');
+    $('msg').textContent='';
+    $('zooms').textContent='';
+    (()=>{let a=Array.isArray(r.spots)?r.spots:[];if(clip&&a.length&&n===pick){const k=Number(a[0].tile)||1,f=T[k-1]||T[0];a=a.filter(q=>(Number(q.tile)||1)===k);full=f.c;$('prev').src=f.c.toDataURL('image/jpeg',.85)}return a})().slice(0,60).forEach((s,i)=>{
+      const t=T[(Number(s.tile)||1)-1]||T[0],x=t.x+Number(s.x)*t.w,y=t.y+Number(s.y)*t.h,z=(Number(s.size)||.1)*Math.max(t.w,t.h);
+      if(x>=0&&x<=1&&y>=0&&y<=1&&s.type!=='tropi')circle(x,y);
+      if(x>=0&&x<=1&&y>=0&&y<=1)zoom(x,y,Math.max(full.width,full.height)*Math.min(.3,Math.max(.05,z*2)),`Ύποπτο σημείο ${i+1}: ${s.why}`);
+    });
+    const entry={d:new Date().toLocaleString('el-GR',{dateStyle:'short',timeStyle:'short'}),t:names[k],r:verdicts[res],c:String(r.confidence),s:String(r.seen)};
+    drawing=drawing.then(()=>{if(n===pick){current=entry;entry.img=small()}save(entry)});
+  }catch(e){$('msg').textContent=e.code==='rate_limited'?'Έγιναν πολλές αναλύσεις. Δοκιμάστε ξανά αργότερα.':e.code==='not_granted'?'Χρειάζεται η άδειά σας για την ανάλυση.':'Η ανάλυση δεν ολοκληρώθηκε. Ελέγξτε τη σύνδεση και πατήστε ξανά.'}
+  finally{busy=false;ready()}
+};
+let log=[];try{log=JSON.parse(localStorage.getItem('mitelog'))||[]}catch(e){}
+let current=null;
+function small(){
+  const i=$('prev'),c=document.createElement('canvas'),k=Math.min(1,800/Math.max(i.naturalWidth,i.naturalHeight));
+  c.width=i.naturalWidth*k;c.height=i.naturalHeight*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.75);
+}
+function snap(){if(current){current.img=small();store();show()}}
+function store(){
+  for(;;){try{localStorage.setItem('mitelog',JSON.stringify(log));return}catch(e){if(log.length<2){$('msg').textContent='Το ιστορικό δεν αποθηκεύτηκε σε αυτόν τον browser.';return}log.pop()}}
+}
+function show(){
+  $('log').textContent=log.length?'':'Δεν υπάρχουν ακόμη έλεγχοι.';
+  for(const x of log){
+    const f=document.createElement('figure'),cap=document.createElement('figcaption');f.style.margin='1.2rem 0';f.tabIndex=0;
+    if(x.img){const im=document.createElement('img');im.src=x.img;im.alt='Φωτογραφία ελέγχου';f.append(im)}
+    cap.style.whiteSpace='pre-line';cap.textContent=[`${x.d}, ${x.t}: ${x.r}`,x.c&&'Βεβαιότητα: '+x.c,x.s].filter(Boolean).join('\n');f.append(cap);
+    let timer;const stop=()=>clearTimeout(timer);
+    const ask=()=>{stop();pending={entry:x};$('q').textContent='Να αφαιρεθεί αυτός ο έλεγχος από το Ιστορικό;';if(!$('ask').open)$('ask').showModal()};
+    f.oncontextmenu=e=>{e.preventDefault();ask()};f.onkeydown=e=>{if(e.key==='Delete')ask()};
+    f.style.webkitTouchCallout='none';f.style.userSelect='none';
+    f.onpointerdown=e=>{if(e.pointerType==='touch')timer=setTimeout(ask,700)};f.onpointerup=f.onpointercancel=f.onpointermove=stop;
+    $('log').append(f);
+  }
+}
+function save(x){log=[x,...log].slice(0,30);store();show()}
+show();
+let clip=null;
+const vid=$('vid');
+$('vfile').onchange=()=>{const f=$('vfile').files[0];$('vfile').value='';if(!f)return;pick++;clip=null;blob=null;current=null;ready();
+  $('prev').hidden=true;$('out').textContent='';$('zooms').textContent='';
+  if(vid.src)URL.revokeObjectURL(vid.src);vid.src=URL.createObjectURL(f);$('vbox').hidden=false;$('msg').textContent=''};
+vid.onerror=()=>{$('msg').textContent='Το βίντεο δεν άνοιξε. Δοκιμάστε μορφή MP4.'};
+async function grab(){
+  if(!vid.videoWidth)throw 0;
+  const k=Math.min(1,1920/Math.max(vid.videoWidth,vid.videoHeight)),c=document.createElement('canvas');
+  c.width=vid.videoWidth*k;c.height=vid.videoHeight*k;c.getContext('2d').drawImage(vid,0,0,c.width,c.height);
+  return{c,b:await new Promise(r=>c.toBlob(r,'image/jpeg',.9))};
+}
+const seek=t=>new Promise((ok,no)=>{const to=setTimeout(no,5000);vid.onseeked=()=>{clearTimeout(to);ok()};vid.currentTime=t});
+async function take(many){
+  const n=++pick;vid.pause();blob=null;current=null;clip=null;ready();$('out').textContent='';$('zooms').textContent='';$('msg').textContent='Ετοιμάζονται τα καρέ…';
+  try{
+    const frames=[await grab()],start=vid.currentTime;
+    if(many)for(let i=1;i<8&&start+i*.2<vid.duration;i++){await seek(start+i*.2);frames.push(await grab())}
+    if(many)await seek(start);
+    if(n!==pick)return;
+    full=frames[0].c;blob=frames[0].b;clip=many?frames:null;$('prev').src=full.toDataURL('image/jpeg',.85);$('prev').hidden=false;
+    $('msg').textContent=many?`Έτοιμα ${frames.length} καρέ. Πατήστε «Έλεγχος φωτογραφίας».`:'Το καρέ είναι έτοιμο για έλεγχο.';
+  }catch(e){$('msg').textContent='Δεν διαβάστηκε το καρέ. Πατήστε αναπαραγωγή, σταματήστε και ξαναδοκιμάστε.'}
+  ready();
+}
+$('one').onclick=()=>take(false);$('many').onclick=()=>take(true);
+</script>
+</body>
+</html>
