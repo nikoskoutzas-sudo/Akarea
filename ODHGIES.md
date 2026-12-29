@@ -20,3 +20,9 @@
   `python3 train_local.py ekpaidefsi.zip`
   (θα δημιουργήσει αυτόματα `model.onnx` σε μέγεθος `960×960` συμβατό με το `model.js` και `classes.json`).
 - **Φόρτωση χωρίς ανέβασμα στο GitHub**: αν δεν υπάρχουν `model.onnx` / `classes.json` δίπλα στο `index.html`, εμφανίζεται πλέον επιλογή τοπικής φόρτωσης μέσα από την εφαρμογή.
+
+## Vision AI (άμεση λειτουργία χωρίς εκπαίδευση)
+1. Ανοίξτε **Ρυθμίσεις Vision AI (Gemini)** μέσα στην εφαρμογή.
+2. Εισαγάγετε ένα δωρεάν API key από το Google AI Studio (`https://aistudio.google.com/apikey`) — αποθηκεύεται **μόνο** στον browser της συσκευής σας (`localStorage`), όχι στο GitHub.
+3. Όσα παραδείγματα σημειώνετε (**Βαρρόα**, **Tropilaelaps**, **Όχι άκαρι**) αποθηκεύονται στη **Συλλογή** και στέλνονται **αυτόματα** ως εικόνες αναφοράς σε κάθε νέο έλεγχο.
+4. *(Για κοινή χρήση με άλλους μελισσοκόμους)*: ανεβάστε το `cloudflare-worker.js` σε ένα δωρεάν Cloudflare Worker, ορίστε το secret `GEMINI_API_KEY` (και προαιρετικά `ALLOWED_ORIGIN=https://nikoskoutzas-sudo.github.io`) και βάλτε το URL του Worker στις ρυθμίσεις Vision AI αντί για API key.

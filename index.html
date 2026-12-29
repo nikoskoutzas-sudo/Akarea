@@ -5,6 +5,7 @@
 <link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 <script src="model.js"></script>
+<script src="vision.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Έλεγχος ακάρεων μελισσιού</title>
 <meta name="claude:search" content="Εφαρμογή κινητού για μελισσοκόμους: φωτογραφίζετε μέλισσες, γόνο ή λευκό χαρτί ελέγχου και η τεχνητή νοημοσύνη αναζητά ενδείξεις βαρρόα και Tropilaelaps. Περιλαμβάνει οδηγίες δειγματοληψίας και ιστορικό ελέγχων.">
@@ -56,16 +57,40 @@ details{border-top:1px solid var(--line);padding:.6rem 0}summary{font-weight:600
 <img id="prev" alt="Η φωτογραφία προς έλεγχο" hidden>
 <button id="go" class="main" disabled>Έλεγχος φωτογραφίας</button>
 <p id="msg" class="m" role="status"></p>
-<div id="modelbox" hidden style="border:1px dashed var(--line);border-radius:10px;padding:.6rem;margin:.6rem 0">
-<p class="m" style="margin-top:0">Ή φόρτωσε τοπικά το εκπαιδευμένο μοντέλο (<code>classes.json</code> προαιρετικό):</p>
+<details id="aibox" style="border:1px solid var(--line);background:var(--card);border-radius:10px;padding:.5rem .75rem;margin:.6rem 0">
+<summary>Ρυθμίσεις Vision AI (Gemini)</summary>
+<p class="m">Δεν χρειάζεται εκπαίδευση. Όσα σημειώνεις στη <b>Συλλογή</b> στέλνονται αυτόματα ως παραδείγματα σε κάθε έλεγχο.</p>
+<label style="display:block;margin:.5rem 0">
+<span class="m">Gemini API key (<a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">λήψη δωρεάν κλειδιού</a> — αποθηκεύεται μόνο σε αυτή τη συσκευή)</span>
+<input type="password" id="aiKey" autocomplete="off" placeholder="AIza... ή auth key" style="width:100%;box-sizing:border-box;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">
+</label>
+<label style="display:block;margin:.5rem 0">
+<span class="m">Μοντέλο</span>
+<select id="aiModel" style="width:100%;box-sizing:border-box;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">
+<option value="gemini-3.8-flash">gemini-3.8-flash (προτεινόμενο)</option>
+<option value="gemini-3.6-flash">gemini-3.6-flash</option>
+<option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (γρήγορο / οικονομικό)</option>
+</select>
+</label>
+<label style="display:block;margin:.5rem 0">
+<span class="m">Ή Cloudflare Worker URL (προαιρετικό, για κοινή χρήση χωρίς API key)</span>
+<input type="url" id="aiProxy" autocomplete="off" placeholder="https://akarea-proxy....workers.dev" style="width:100%;box-sizing:border-box;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">
+</label>
+<div class="tabs" style="grid-template-columns:2fr 1fr;margin:.6rem 0 .2rem">
+<button type="button" id="aiSave" class="main">Αποθήκευση &amp; ενεργοποίηση</button>
+<button type="button" id="aiClear">Αφαίρεση</button>
+</div>
+<div id="modelbox" hidden style="border-top:1px dashed var(--line);padding-top:.6rem;margin-top:.6rem">
+<p class="m" style="margin-top:0">Εναλλακτικά, φόρτωσε τοπικό μοντέλο ONNX (<code>classes.json</code> προαιρετικό):</p>
 <div class="tabs" style="grid-template-columns:1fr 1fr;margin:0">
 <label class="btn">Φόρτωση model.onnx<input type="file" accept=".onnx" id="mfile"></label>
 <label class="btn">Φόρτωση classes.json<input type="file" accept=".json" id="cfile"></label>
 </div></div>
+</details>
 <div id="out"></div>
 <h2>Τα παραδείγματά μου</h2>
-<p class="m">Διαλέξτε τι θα σημειώσετε και πατήστε πάνω στο σημείο της φωτογραφίας. Ό,τι σημειώνετε αποθηκεύεται στη Συλλογή.</p>
-<div class="tabs" id="modes"><button data-m="" aria-pressed="true">Μόνο μεγέθυνση</button><button data-m="v" aria-pressed="false">Είναι βαρρόα</button><button data-m="n" aria-pressed="false">Δεν είναι άκαρι</button></div>
+<p class="m">Διαλέξτε τι θα σημειώσετε και πατήστε πάνω στο σημείο της φωτογραφίας. Ό,τι σημειώνετε αποθηκεύεται στη Συλλογή και χρησιμοποιείται αυτόματα από το Vision AI ως παράδειγμα.</p>
+<div class="tabs" id="modes" style="grid-template-columns:repeat(2,1fr)"><button data-m="" aria-pressed="true">Μόνο μεγέθυνση</button><button data-m="v" aria-pressed="false">Είναι βαρρόα</button><button data-m="t" aria-pressed="false">Είναι Tropilaelaps</button><button data-m="n" aria-pressed="false">Δεν είναι άκαρι</button></div>
 <div id="exs"></div>
 <h2>Μεγέθυνση και σύγκριση</h2>
 <p class="m">Τα ύποπτα σημεία εμφανίζονται εδώ. Μπορείτε και να πατήσετε πάνω στη φωτογραφία για να μεγεθύνετε όποιο σημείο θέλετε.</p>
@@ -115,7 +140,8 @@ function zoom(x,y,size,title){
       for(const key of['v','t','n'])marks[key]=marks[key].filter(u=>u!==url);
       marks[k]=[...marks[k],url].slice(-100);keep();
       for(const o of tags.children)o.setAttribute('aria-pressed',o===b);
-      if(k==='v')circle(x,y);
+      if(k==='v')circle(x,y,'#e00000');
+      if(k==='t')circle(x,y,'#0060ff');
     };
     tags.append(b);
   }
@@ -178,36 +204,51 @@ function mark(x,y){
 }
 async function tiles(ex){
   const free=(await sample.limits()).images.maxCount-(ex?1:0);
-  if(!clip){
+  if(clip)return clip.slice(0,Math.max(1,free)).map(c=>({b:c.b,c:c.c,x:0,y:0,w:1,h:1}));
+  if(!sample.isVisionAI){
     if(full&&typeof full.toBlob==='function'){const b=await new Promise(f=>full.toBlob(f,'image/jpeg',.95));return[{b,x:0,y:0,w:1,h:1}]}
     const c=document.createElement('canvas');c.width=full.width;c.height=full.height;c.getContext('2d').drawImage(full,0,0);
     const b=await new Promise(f=>c.toBlob(f,'image/jpeg',.95));return[{b:b||blob,x:0,y:0,w:1,h:1}];
   }
-  if(clip)return clip.slice(0,Math.max(1,free)).map(c=>({b:c.b,c:c.c,x:0,y:0,w:1,h:1}));
-  if(free<2)return[{b:blob,x:0,y:0,w:1,h:1}];
-  const wide=full.width>=full.height,cols=free>=4||wide?2:1,rows=free>=4||!wide?2:1,out=[];
+  if(free<4){
+    const c=document.createElement('canvas');c.width=full.width;c.height=full.height;c.getContext('2d').drawImage(full,0,0);
+    const b=await new Promise(f=>c.toBlob(f,'image/jpeg',.92));return[{b:b||blob,x:0,y:0,w:1,h:1}];
+  }
+  const cols=2,rows=2,out=[];
   for(let r=0;r<rows;r++)for(let q=0;q<cols;q++){
-    const w=1/cols,h=1/rows,c=document.createElement('canvas'),sw=w*full.width,sh=h*full.height,k=Math.min(1,1600/Math.max(sw,sh));
-    c.width=sw*k;c.height=sh*k;c.getContext('2d').drawImage(full,q*sw,r*sh,sw,sh,0,0,c.width,c.height);
-    out.push({b:await new Promise(f=>c.toBlob(f,'image/jpeg',.92)),x:q*w,y:r*h,w,h});
+    const x=Math.max(0,(q-.05)/cols),y=Math.max(0,(r-.05)/rows);
+    const w=Math.min(1,(q+1.05)/cols)-x,h=Math.min(1,(r+1.05)/rows)-y;
+    const sw=w*full.width,sh=h*full.height,k=Math.min(1,1400/Math.max(sw,sh));
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(sw*k));c.height=Math.max(1,Math.round(sh*k));
+    c.getContext('2d').drawImage(full,x*full.width,y*full.height,sw,sh,0,0,c.width,c.height);
+    out.push({b:await new Promise(f=>c.toBlob(f,'image/jpeg',.9)),x,y,w,h});
   }
   return out;
 }
 async function examples(){
-  return null;
+  if(!sample?.isVisionAI)return null;
   if(!marks.v.length&&!marks.t.length&&!marks.n.length)return null;
   if((await sample.limits()).images.maxCount<2)return null;
-  const c=document.createElement('canvas');c.width=1200;c.height=600;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,1200,600);
-  for(const[row,k]of[[0,'v'],[1,'t'],[2,'n']])for(const[i,u]of marks[k].slice(-6).entries()){const im=new Image();im.src=u;await im.decode();g.drawImage(im,i*200+2,row*200+2,196,196)}
-  return new Promise(r=>c.toBlob(r,'image/jpeg',.9));
+  const rows=[['v','Βαρρόα','#b3261e'],['t','Tropilaelaps','#0050d0'],['n','Όχι άκαρι','#333']].filter(([k])=>marks[k].length);
+  const c=document.createElement('canvas');c.width=1360;c.height=rows.length*200;
+  const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height);
+  g.font='bold 22px system-ui,sans-serif';g.textBaseline='middle';
+  for(const[row,[k,label,color]]of rows.entries()){
+    g.fillStyle=color;g.fillText(`${row+1}. ${label}`,12,row*200+100);
+    for(const[i,u]of marks[k].slice(-6).entries()){
+      try{const im=new Image();im.src=u;await im.decode();g.drawImage(im,160+i*200+2,row*200+2,196,196)}catch(e){}
+    }
+  }
+  return new Promise(r=>c.toBlob(r,'image/jpeg',.88));
 }
 $('modes').onclick=e=>{const m=e.target.dataset.m;if(m===undefined)return;mode=m;for(const b of $('modes').children)b.setAttribute('aria-pressed',b.dataset.m===m)};
 showMarks();
 $('coll').append($('exs'));
 function route(){const c=location.hash==='#sylogi',i=location.hash==='#istoriko';$('coll').hidden=!c;$('hist').hidden=!i;document.querySelector('main').hidden=c||i;scrollTo(0,0)}
 addEventListener('hashchange',route);route();
-$('prev').onclick=e=>{if(!full)return;const r=$('prev').getBoundingClientRect();if(mode)mark((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
-  if(mode==='v')circle((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);zoom((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,Math.max(full.width,full.height)/8,'Σημείο που επιλέξατε')};
+$('prev').onclick=e=>{if(!full)return;const r=$('prev').getBoundingClientRect(),x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;
+  if(mode)mark(x,y);if(mode==='v')circle(x,y,'#e00000');if(mode==='t')circle(x,y,'#0060ff');
+  zoom(x,y,Math.max(full.width,full.height)/8,'Σημείο που επιλέξατε')};
 document.querySelectorAll('input[type=file]:not(#ref):not(#mfile):not(#cfile):not(#vfile):not([multiple])').forEach(i=>i.onchange=async()=>{
   const f=i.files[0];i.value='';if(!f)return;const n=++pick;
   blob=null;current=null;clip=null;$('vbox').hidden=true;$('vid').pause();$('prev').hidden=true;$('out').textContent='';$('zooms').textContent='';ready();
@@ -228,7 +269,7 @@ async function tryLocalModel(){
   $('msg').textContent='Φόρτωση τοπικού μοντέλου…';
   try{
     const s=await window.loadLocalModel(localOnnx,localClasses);
-    sample=s;$('modelbox').hidden=true;$('msg').textContent='Το τοπικό μοντέλο φορτώθηκε.';
+    sample=s;$('modelbox').hidden=true;$('aibox').open=false;$('msg').textContent='Το τοπικό μοντέλο ONNX φορτώθηκε.';
   }catch(e){
     console.error(e);
     $('msg').textContent='Το μοντέλο δεν φορτώθηκε. Ελέγξτε ότι είναι έγκυρο model.onnx (και classes.json).';
@@ -237,9 +278,40 @@ async function tryLocalModel(){
 }
 $('mfile').onchange=()=>{const f=$('mfile').files[0];if(!f)return;localOnnx=f;tryLocalModel()};
 $('cfile').onchange=()=>{const f=$('cfile').files[0];if(!f)return;localClasses=f;if(localOnnx)tryLocalModel();else $('msg').textContent='Επιλέχθηκε classes.json. Επιλέξτε και το model.onnx.'};
+function syncVisionForm(){
+  if(!window.visionAI)return;
+  const c=window.visionAI.getConfig();
+  $('aiKey').value=c.apiKey;$('aiProxy').value=c.proxyUrl;$('aiModel').value=c.model;
+}
+$('aiSave').onclick=()=>{
+  if(!window.visionAI)return;
+  const c=window.visionAI.saveConfig({apiKey:$('aiKey').value,proxyUrl:$('aiProxy').value,model:$('aiModel').value});
+  if(c.apiKey||c.proxyUrl){
+    sample=window.visionAI.client;$('aibox').open=false;
+    $('msg').textContent=c.proxyUrl?`Vision AI ενεργό μέσω proxy (${c.model}).`:`Vision AI ενεργό (${c.model}).`;
+  }else{
+    sample=null;$('msg').textContent='Εισαγάγετε Gemini API key ή Cloudflare Worker URL.';
+  }
+  ready();
+};
+$('aiClear').onclick=()=>{
+  window.visionAI?.clearConfig();syncVisionForm();
+  if(sample?.isVisionAI)sample=null;
+  $('msg').textContent='Οι ρυθμίσεις Vision AI αφαιρέθηκαν.';ready();
+};
 (async()=>{
+  syncVisionForm();
+  if(window.visionAI?.isConfigured()){
+    const c=window.visionAI.getConfig();
+    sample=window.visionAI.client;
+    $('msg').textContent=c.proxyUrl?`Vision AI ενεργό μέσω proxy (${c.model}).`:`Vision AI ενεργό (${c.model}).`;
+    $('modelbox').hidden=false;ready();return;
+  }
   try{const s=await window.claude?.use('sample');if(s&&(await s.limits()).images)sample=s}catch(e){}
-  if(!sample){$('msg').textContent='Δεν βρέθηκε το μοντέλο. Ανεβάστε τα model.onnx και classes.json δίπλα στο index.html.';$('modelbox').hidden=false}
+  if(!sample){
+    $('msg').textContent='Ρυθμίστε το Vision AI (Gemini) παρακάτω για άμεσο έλεγχο χωρίς εκπαίδευση.';
+    $('modelbox').hidden=false;$('aibox').open=true;
+  }
   ready();
 })();
 function circle(x,y,color='#e00000'){
@@ -259,7 +331,7 @@ $('go').onclick=async()=>{
   try{
     const ex=await examples();
     const T=await tiles(ex);
-    const r=await sample.json(`Είσαι ειδικός στην υγεία των μελισσών. Η εικόνα δηλώθηκε ως: ${names[k]}. Ψάξε για Varroa destructor (πλατύ οβάλ, πιο φαρδύ από μακρύ) και Tropilaelaps (στενόμακρο, περίπου 1x0,6 mm). Μη μαντεύεις: γύρη, σταγόνες πρόπολης, ψίχουλα κεριού, μάτια μελισσών και ψείρα των μελισσών (Braula) μπερδεύονται εύκολα. Αν η ανάλυση ή η εστίαση δεν αρκεί, ή η εικόνα δεν δείχνει μέλισσες, γόνο ή δίσκο, απάντησε unclear. Απάντησε μόνο με JSON: {"result":"varroa|tropi|both|none|unclear","confidence":"χαμηλή|μέτρια|υψηλή","seen":"τι βλέπεις και πού, σύντομα, στα ελληνικά","next":"το επόμενο βήμα, στα ελληνικά","spots":[{"type":"varroa|tropi|other","tile":1,"x":0.5,"y":0.5,"size":0.1,"why":"γιατί είναι ύποπτο, στα ελληνικά"}]}. ${clip?`Οι ${T.length} εικόνες προς έλεγχο είναι διαδοχικά καρέ βίντεο με διαφορά 0,2 δευτερολέπτων. Σύγκρινέ τα για μικρά στενόμακρα ακάρεα που μετακινούνται γρήγορα (Tropilaelaps). Στο tile βάλε τον αριθμό του καρέ.`:`Οι ${T.length} εικόνες προς έλεγχο είναι τμήματα της ίδιας φωτογραφίας, με σειρά από αριστερά προς δεξιά και από πάνω προς κάτω. `} Εξέτασε κάθε τμήμα προσεκτικά. Στο spots βάλε έως 12 ύποπτα σημεία: tile ο αριθμός του τμήματος (από 1), x,y μέσα στο τμήμα το κέντρο ως κλάσμα πλάτους και ύψους από πάνω αριστερά, size το μέγεθος ως κλάσμα της μεγαλύτερης πλευράς. Αν δεν υπάρχουν, κενή λίστα.${ex?' Οι προηγούμενες εικόνες είναι αυτές που ελέγχεις. Η τελευταία είναι πίνακας παραδειγμάτων του μελισσοκόμου: πρώτη σειρά όσα σημείωσε ως βαρρόα, δεύτερη ως Tropilaelaps, τρίτη όσα δεν είναι άκαρι. Χρησιμοποίησέ τα μόνο για σύγκριση και μην τα αναφέρεις ως ευρήματα.':''}`,{images:ex?[...T.map(t=>t.b),ex]:T.map(t=>t.b),modelTier:'complex',cache:false});
+    const r=await sample.json(`Είσαι ειδικός στην υγεία των μελισσών. Η εικόνα δηλώθηκε ως: ${names[k]}. Ψάξε για Varroa destructor (πλατύ οβάλ, πιο φαρδύ από μακρύ) και Tropilaelaps (στενόμακρο, περίπου 1x0,6 mm). Μη μαντεύεις: γύρη, σταγόνες πρόπολης, ψίχουλα κεριού, μάτια μελισσών και ψείρα των μελισσών (Braula) μπερδεύονται εύκολα. Αν η ανάλυση ή η εστίαση δεν αρκεί, ή η εικόνα δεν δείχνει μέλισσες, γόνο ή δίσκο, απάντησε unclear. Απάντησε μόνο με JSON: {"result":"varroa|tropi|both|none|unclear","confidence":"χαμηλή|μέτρια|υψηλή","seen":"τι βλέπεις και πού, σύντομα, στα ελληνικά","next":"το επόμενο βήμα, στα ελληνικά","spots":[{"type":"varroa|tropi|other","tile":1,"x":0.5,"y":0.5,"size":0.1,"why":"γιατί είναι ύποπτο, στα ελληνικά"}]}. ${clip?`Οι ${T.length} εικόνες προς έλεγχο είναι διαδοχικά καρέ βίντεο με διαφορά 0,2 δευτερολέπτων. Σύγκρινέ τα για μικρά στενόμακρα ακάρεα που μετακινούνται γρήγορα (Tropilaelaps). Στο tile βάλε τον αριθμό του καρέ.`:`Οι ${T.length} εικόνες προς έλεγχο είναι τμήματα της ίδιας φωτογραφίας, με σειρά από αριστερά προς δεξιά και από πάνω προς κάτω. `} Εξέτασε κάθε τμήμα προσεκτικά. Στο spots βάλε έως 12 ύποπτα σημεία: tile ο αριθμός του τμήματος (από 1), x,y μέσα στο τμήμα το κέντρο ως κλάσμα πλάτους και ύψους από πάνω αριστερά, size το μέγεθος ως κλάσμα της μεγαλύτερης πλευράς. Αν δεν υπάρχουν, κενή λίστα.${ex?' Οι προηγούμενες εικόνες είναι αυτές που ελέγχεις. Η τελευταία εικόνα είναι πίνακας παραδειγμάτων του μελισσοκόμου με ετικέτες στα αριστερά (Βαρρόα, Tropilaelaps, Όχι άκαρι). Χρησιμοποίησέ τα μόνο για σύγκριση και μην τα αναφέρεις ως ευρήματα.':''}`,{images:ex?[...T.map(t=>t.b),ex]:T.map(t=>t.b),modelTier:'complex',cache:false});
     if(n!==pick){$('msg').textContent='';return}
     const res=verdicts[r.result]?r.result:'unclear',hit=['varroa','tropi','both'].includes(res);
     add(verdicts[res],'v'+(hit?' hit':''));
@@ -275,7 +347,18 @@ $('go').onclick=async()=>{
     });
     const entry={d:new Date().toLocaleString('el-GR',{dateStyle:'short',timeStyle:'short'}),t:names[k],r:verdicts[res],c:String(r.confidence),s:String(r.seen)};
     drawing=drawing.then(()=>{if(n===pick){current=entry;entry.img=small()}save(entry)});
-  }catch(e){console.error(e);$('msg').textContent=e.code==='rate_limited'?'Έγιναν πολλές αναλύσεις. Δοκιμάστε ξανά αργότερα.':e.code==='not_granted'?'Χρειάζεται η άδειά σας για την ανάλυση.':'Η ανάλυση δεν ολοκληρώθηκε. Ελέγξτε το μοντέλο και τη σύνδεση και πατήστε ξανά.'}
+  }catch(e){
+    console.error(e);
+    const msgs={
+      bad_key:'Μη έγκυρο ή μη εξουσιοδοτημένο API key. Ελέγξτε τις ρυθμίσεις Vision AI.',
+      bad_model:'Το μοντέλο δεν βρέθηκε. Δοκιμάστε gemini-3.8-flash στις ρυθμίσεις.',
+      rate_limited:'Έγιναν πολλές αναλύσεις. Δοκιμάστε ξανά σε λίγο.',
+      not_configured:'Ρυθμίστε πρώτα το Vision AI.',
+      not_granted:'Χρειάζεται η άδειά σας για την ανάλυση.',
+      empty_response:'Το μοντέλο επέστρεψε κενή απάντηση. Δοκιμάστε ξανά.'
+    };
+    $('msg').textContent=msgs[e.code]||'Η ανάλυση δεν ολοκληρώθηκε. Ελέγξτε το κλειδί, τη σύνδεση και πατήστε ξανά.';
+  }
   finally{busy=false;ready()}
 };
 let log=[];try{log=JSON.parse(localStorage.getItem('mitelog'))||[]}catch(e){}
