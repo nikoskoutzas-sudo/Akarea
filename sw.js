@@ -1,4 +1,4 @@
-const CACHE='akarea-v4';
+const CACHE='akarea-v5';
 const ASSETS=['./','index.html','model.js','vision.js','manifest.json','icon-192.png','icon-512.png','https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js','https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js'];
 self.addEventListener('fetch',e=>{
   if(e.request.method!=='GET'||!e.request.url.startsWith('http'))return;

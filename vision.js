@@ -10,29 +10,41 @@
         apiKey: typeof raw.apiKey === 'string' ? raw.apiKey.trim() : '',
         proxyUrl: typeof raw.proxyUrl === 'string' ? raw.proxyUrl.trim() : '',
         model: typeof raw.model === 'string' && raw.model.trim() ? raw.model.trim() : DEFAULT_MODEL,
+        paused: Boolean(raw.paused),
       };
     } catch {
-      return { apiKey: '', proxyUrl: '', model: DEFAULT_MODEL };
+      return { apiKey: '', proxyUrl: '', model: DEFAULT_MODEL, paused: false };
     }
   }
 
-  function saveConfig({ apiKey = '', proxyUrl = '', model = DEFAULT_MODEL }) {
+  function saveConfig({ apiKey = '', proxyUrl = '', model = DEFAULT_MODEL, paused = false }) {
     const cfg = {
       apiKey: String(apiKey || '').trim(),
       proxyUrl: String(proxyUrl || '').trim().replace(/\/+$/, ''),
       model: String(model || DEFAULT_MODEL).trim() || DEFAULT_MODEL,
+      paused: Boolean(paused),
     };
     localStorage.setItem(STORE_KEY, JSON.stringify(cfg));
     return cfg;
+  }
+
+  function setPaused(paused) {
+    const c = getConfig();
+    return saveConfig({ ...c, paused: Boolean(paused) });
   }
 
   function clearConfig() {
     localStorage.removeItem(STORE_KEY);
   }
 
-  function isConfigured() {
+  function hasCredentials() {
     const c = getConfig();
     return Boolean(c.proxyUrl || c.apiKey);
+  }
+
+  function isConfigured() {
+    const c = getConfig();
+    return Boolean(c.proxyUrl || c.apiKey) && !c.paused;
   }
 
   function blobToBase64(blob) {
@@ -174,7 +186,9 @@
     DEFAULT_MODEL,
     getConfig,
     saveConfig,
+    setPaused,
     clearConfig,
+    hasCredentials,
     isConfigured,
     testConnection,
     client,

@@ -57,6 +57,7 @@ details{border-top:1px solid var(--line);padding:.6rem 0}summary{font-weight:600
 <img id="prev" alt="Η φωτογραφία προς έλεγχο" hidden>
 <button id="go" class="main" disabled>Έλεγχος φωτογραφίας</button>
 <p id="msg" class="m" role="status"></p>
+<button type="button" id="aiPause" hidden style="width:100%;margin:.2rem 0 .4rem">Παύση Gemini (εξοικονόμηση ορίου)</button>
 <details id="aibox" style="border:1px solid var(--line);background:var(--card);border-radius:10px;padding:.5rem .75rem;margin:.6rem 0">
 <summary>Ρυθμίσεις Vision AI (Gemini)</summary>
 <p class="m">Δεν χρειάζεται εκπαίδευση. Όσα σημειώνεις στη <b>Συλλογή</b> στέλνονται αυτόματα ως παραδείγματα σε κάθε έλεγχο.</p>
@@ -280,21 +281,43 @@ async function tryLocalModel(){
 }
 $('mfile').onchange=()=>{const f=$('mfile').files[0];if(!f)return;localOnnx=f;tryLocalModel()};
 $('cfile').onchange=()=>{const f=$('cfile').files[0];if(!f)return;localClasses=f;if(localOnnx)tryLocalModel();else $('msg').textContent='Επιλέχθηκε classes.json. Επιλέξτε και το model.onnx.'};
+function updatePauseBtn(){
+  if(!window.visionAI)return;
+  const has=window.visionAI.hasCredentials(),c=window.visionAI.getConfig();
+  $('aiPause').hidden=!has;
+  if(!has)return;
+  $('aiPause').textContent=c.paused?'Συνέχιση Gemini':'Παύση Gemini (εξοικονόμηση ορίου)';
+  $('aiPause').classList.toggle('main',c.paused);
+}
 function syncVisionForm(){
   if(!window.visionAI)return;
   const c=window.visionAI.getConfig();
   $('aiKey').value=c.apiKey;$('aiProxy').value=c.proxyUrl;$('aiModel').value=c.model;
+  updatePauseBtn();
 }
+$('aiPause').onclick=()=>{
+  if(!window.visionAI?.hasCredentials())return;
+  const next=!window.visionAI.getConfig().paused;
+  const c=window.visionAI.setPaused(next);
+  if(next){
+    if(sample?.isVisionAI)sample=null;
+    $('msg').textContent='Το Gemini είναι σε παύση (δεν καταναλώνεται όριο χρήσης).';
+  }else{
+    sample=window.visionAI.client;
+    $('msg').textContent=c.proxyUrl?`Vision AI ενεργό μέσω proxy (${c.model}).`:`Vision AI ενεργό (${c.model}).`;
+  }
+  updatePauseBtn();ready();
+};
 $('aiSave').onclick=()=>{
   if(!window.visionAI)return;
-  const c=window.visionAI.saveConfig({apiKey:$('aiKey').value,proxyUrl:$('aiProxy').value,model:$('aiModel').value});
+  const c=window.visionAI.saveConfig({apiKey:$('aiKey').value,proxyUrl:$('aiProxy').value,model:$('aiModel').value,paused:false});
   if(c.apiKey||c.proxyUrl){
     sample=window.visionAI.client;$('aibox').open=false;
     $('msg').textContent=c.proxyUrl?`Vision AI ενεργό μέσω proxy (${c.model}).`:`Vision AI ενεργό (${c.model}).`;
   }else{
     sample=null;$('msg').textContent='Εισαγάγετε Gemini API key ή Cloudflare Worker URL.';
   }
-  ready();
+  updatePauseBtn();ready();
 };
 $('aiClear').onclick=()=>{
   window.visionAI?.clearConfig();syncVisionForm();
@@ -323,10 +346,14 @@ $('aiTest').onclick=async()=>{
 };
 (async()=>{
   syncVisionForm();
-  if(window.visionAI?.isConfigured()){
+  if(window.visionAI?.hasCredentials()){
     const c=window.visionAI.getConfig();
-    sample=window.visionAI.client;
-    $('msg').textContent=c.proxyUrl?`Vision AI ενεργό μέσω proxy (${c.model}).`:`Vision AI ενεργό (${c.model}).`;
+    if(c.paused){
+      $('msg').textContent='Το Gemini είναι σε παύση (δεν καταναλώνεται όριο χρήσης).';
+    }else{
+      sample=window.visionAI.client;
+      $('msg').textContent=c.proxyUrl?`Vision AI ενεργό μέσω proxy (${c.model}).`:`Vision AI ενεργό (${c.model}).`;
+    }
     $('modelbox').hidden=false;ready();return;
   }
   try{const s=await window.claude?.use('sample');if(s&&(await s.limits()).images)sample=s}catch(e){}
