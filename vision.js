@@ -68,78 +68,104 @@
   }
 
   function makeApiError(status, bodyText) {
-    const err = new Error(`HTTP ${status}`);
+    let apiMsg = '';
+    try {
+      const parsed = JSON.parse(bodyText);
+      apiMsg = parsed?.error?.message || '';
+    } catch {}
+    const err = new Error(apiMsg || `HTTP ${status}`);
     err.status = status;
     err.details = bodyText;
-    if (status === 401 || status === 403) err.code = 'bad_key';
+    const isInvalidKey =
+      status === 401 ||
+      status === 403 ||
+      /API_KEY_INVALID|API key not valid/i.test(bodyText || '');
+    if (isInvalidKey) err.code = 'bad_key';
     else if (status === 429) err.code = 'rate_limited';
     else if (status === 404) err.code = 'bad_model';
     else err.code = 'api_error';
     return err;
   }
 
+  async function callGemini({ prompt, encoded = [], cfg = getConfig() }) {
+    if (!cfg.proxyUrl && !cfg.apiKey) {
+      const e = new Error('Δεν έχουν ρυθμιστεί τα στοιχεία Vision AI.');
+      e.code = 'not_configured';
+      throw e;
+    }
+
+    let res;
+    if (cfg.proxyUrl) {
+      res = await fetch(cfg.proxyUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ model: cfg.model, prompt, images: encoded }),
+      });
+    } else {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
+      const parts = [
+        { text: prompt },
+        ...encoded.map((img) => ({ inline_data: { mime_type: img.mimeType, data: img.data } })),
+      ];
+      res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-goog-api-key': cfg.apiKey,
+        },
+        body: JSON.stringify({
+          contents: [{ parts }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      });
+    }
+
+    if (!res.ok) throw makeApiError(res.status, await res.text().catch(() => ''));
+    const data = await res.json();
+    const parts = data?.candidates?.[0]?.content?.parts || [];
+    const text = parts
+      .filter((p) => !p.thought && typeof p.text === 'string')
+      .map((p) => p.text)
+      .join('')
+      .trim();
+
+    if (!text) {
+      const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || 'empty';
+      const e = new Error(`Κενή απάντηση από το μοντέλο (${reason}).`);
+      e.code = 'empty_response';
+      throw e;
+    }
+    return text;
+  }
+
+  async function testConnection(overrideCfg) {
+    const cfg = overrideCfg || getConfig();
+    const t0 = performance.now();
+    const text = await callGemini({
+      prompt: 'Απάντησε μόνο με JSON: {"ok":true}',
+      encoded: [],
+      cfg,
+    });
+    const ms = Math.round(performance.now() - t0);
+    let ok = false;
+    try {
+      const clean = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+      ok = Boolean(JSON.parse(clean)?.ok);
+    } catch {}
+    return { ok: ok || text.length > 0, model: cfg.model, via: cfg.proxyUrl ? 'proxy' : 'direct', ms };
+  }
+
   const client = {
     isVisionAI: true,
     limits: async () => ({ images: { maxCount: 6 } }),
     async json(prompt, { images = [] } = {}) {
-      const cfg = getConfig();
-      if (!cfg.proxyUrl && !cfg.apiKey) {
-        const e = new Error('Δεν έχουν ρυθμιστεί τα στοιχεία Vision AI.');
-        e.code = 'not_configured';
-        throw e;
-      }
-
       const encoded = await Promise.all(
         images.map(async (blob) => ({
           mimeType: blob.type || 'image/jpeg',
           data: await blobToBase64(blob),
         }))
       );
-
-      let data;
-      if (cfg.proxyUrl) {
-        const res = await fetch(cfg.proxyUrl, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ model: cfg.model, prompt, images: encoded }),
-        });
-        if (!res.ok) throw makeApiError(res.status, await res.text().catch(() => ''));
-        data = await res.json();
-      } else {
-        const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:generateContent`;
-        const parts = [
-          { text: prompt },
-          ...encoded.map((img) => ({ inline_data: { mime_type: img.mimeType, data: img.data } })),
-        ];
-        const res = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'x-goog-api-key': cfg.apiKey,
-          },
-          body: JSON.stringify({
-            contents: [{ parts }],
-            generationConfig: { responseMimeType: 'application/json' },
-          }),
-        });
-        if (!res.ok) throw makeApiError(res.status, await res.text().catch(() => ''));
-        data = await res.json();
-      }
-
-      const parts = data?.candidates?.[0]?.content?.parts || [];
-      const text = parts
-        .filter((p) => !p.thought && typeof p.text === 'string')
-        .map((p) => p.text)
-        .join('')
-        .trim();
-
-      if (!text) {
-        const reason = data?.candidates?.[0]?.finishReason || data?.promptFeedback?.blockReason || 'empty';
-        const e = new Error(`Κενή απάντηση από το μοντέλο (${reason}).`);
-        e.code = 'empty_response';
-        throw e;
-      }
-
+      const text = await callGemini({ prompt, encoded });
       return parseJsonResponse(text);
     },
   };
@@ -150,6 +176,7 @@
     saveConfig,
     clearConfig,
     isConfigured,
+    testConnection,
     client,
   };
 })();

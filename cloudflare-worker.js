@@ -69,8 +69,8 @@ export default {
     const model = ALLOWED_MODELS.has(body?.model) ? body.model : 'gemini-3.8-flash';
     const prompt = typeof body?.prompt === 'string' ? body.prompt.slice(0, 8000) : '';
     const images = Array.isArray(body?.images) ? body.images.slice(0, 6) : [];
-    if (!prompt || !images.length) {
-      return new Response(JSON.stringify({ error: 'Missing prompt or images' }), {
+    if (!prompt) {
+      return new Response(JSON.stringify({ error: 'Missing prompt' }), {
         status: 400,
         headers: { ...headers, 'Content-Type': 'application/json' },
       });

@@ -37,7 +37,7 @@ details{border-top:1px solid var(--line);padding:.6rem 0}summary{font-weight:600
 <body>
 <main>
 <h1>Έλεγχος ακάρεων</h1>
-<p><a class="btn" id="nav" href="#sylogi" style="display:inline-block;text-decoration:none">Συλλογή</a> <a class="btn" href="#istoriko" style="display:inline-block;text-decoration:none">Ιστορικό</a> <a class="btn" href="train.html" style="display:inline-block;text-decoration:none">Εκπαίδευση</a></p>
+<p><a class="btn" id="nav" href="#sylogi" style="display:inline-block;text-decoration:none">Συλλογή</a> <a class="btn" href="#istoriko" style="display:inline-block;text-decoration:none">Ιστορικό</a></p>
 <p class="m">Βαρρόα και Tropilaelaps. Η φωτογραφία δίνει ένδειξη και όχι διάγνωση. Αν δεν φαίνεται άκαρι, το μελίσσι μπορεί και πάλι να είναι προσβεβλημένο.</p>
 
 <div class="tabs" id="tabs">
@@ -76,10 +76,12 @@ details{border-top:1px solid var(--line);padding:.6rem 0}summary{font-weight:600
 <span class="m">Ή Cloudflare Worker URL (προαιρετικό, για κοινή χρήση χωρίς API key)</span>
 <input type="url" id="aiProxy" autocomplete="off" placeholder="https://akarea-proxy....workers.dev" style="width:100%;box-sizing:border-box;font:inherit;padding:.55rem;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)">
 </label>
-<div class="tabs" style="grid-template-columns:2fr 1fr;margin:.6rem 0 .2rem">
+<div class="tabs" style="grid-template-columns:2fr 1fr;margin:.6rem 0 .4rem">
 <button type="button" id="aiSave" class="main">Αποθήκευση &amp; ενεργοποίηση</button>
 <button type="button" id="aiClear">Αφαίρεση</button>
 </div>
+<button type="button" id="aiTest" style="width:100%">Έλεγχος σύνδεσης Gemini</button>
+<p id="aiStatus" class="m" role="status" style="margin:.4rem 0 0"></p>
 <div id="modelbox" hidden style="border-top:1px dashed var(--line);padding-top:.6rem;margin-top:.6rem">
 <p class="m" style="margin-top:0">Εναλλακτικά, φόρτωσε τοπικό μοντέλο ONNX (<code>classes.json</code> προαιρετικό):</p>
 <div class="tabs" style="grid-template-columns:1fr 1fr;margin:0">
@@ -297,7 +299,27 @@ $('aiSave').onclick=()=>{
 $('aiClear').onclick=()=>{
   window.visionAI?.clearConfig();syncVisionForm();
   if(sample?.isVisionAI)sample=null;
+  $('aiStatus').textContent='';
   $('msg').textContent='Οι ρυθμίσεις Vision AI αφαιρέθηκαν.';ready();
+};
+$('aiTest').onclick=async()=>{
+  if(!window.visionAI)return;
+  const cfg={apiKey:$('aiKey').value.trim(),proxyUrl:$('aiProxy').value.trim().replace(/\/+$/,''),model:$('aiModel').value};
+  if(!cfg.apiKey&&!cfg.proxyUrl){$('aiStatus').textContent='Εισαγάγετε πρώτα Gemini API key ή Cloudflare Worker URL.';return}
+  $('aiTest').disabled=true;$('aiStatus').textContent='Γίνεται έλεγχος σύνδεσης…';
+  try{
+    const r=await window.visionAI.testConnection(cfg);
+    $('aiStatus').textContent=`Επιτυχής σύνδεση με ${r.model} (${r.via==='proxy'?'μέσω proxy':'απευθείας'}, ${r.ms} ms).`;
+  }catch(e){
+    console.error(e);
+    const msgs={
+      bad_key:'Αποτυχία: μη έγκυρο ή μη εξουσιοδοτημένο API key.',
+      bad_model:'Αποτυχία: το μοντέλο δεν βρέθηκε. Δοκιμάστε gemini-3.8-flash.',
+      rate_limited:'Αποτυχία: ξεπεράστηκε το όριο κλήσεων (429).',
+      empty_response:'Αποτυχία: κενή απάντηση από το Gemini.'
+    };
+    $('aiStatus').textContent=msgs[e.code]||`Αποτυχία σύνδεσης: ${e.message||'ελέγξτε τη σύνδεση/CORS.'}`;
+  }finally{$('aiTest').disabled=false}
 };
 (async()=>{
   syncVisionForm();
