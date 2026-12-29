@@ -2,7 +2,7 @@
 <html lang="el">
 <head>
 <meta charset="utf-8">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.json"><link rel="icon" href="icon-192.png"><link rel="apple-touch-icon" href="icon-192.png">
 <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js"></script>
 <script src="model.js"></script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -25,6 +25,7 @@ button:disabled{opacity:.5}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 label:focus-within{outline:3px solid var(--ink)}
 img{max-width:100%;border-radius:10px;display:block;margin:.6rem 0}
+[hidden]{display:none!important}
 #go{width:100%}
 #out:not(:empty){border:2px solid var(--line);background:var(--card);border-radius:12px;padding:1rem;margin-top:.8rem}
 .v{font-size:1.2rem;font-weight:700}.hit{color:var(--bad)}
@@ -55,6 +56,12 @@ details{border-top:1px solid var(--line);padding:.6rem 0}summary{font-weight:600
 <img id="prev" alt="Η φωτογραφία προς έλεγχο" hidden>
 <button id="go" class="main" disabled>Έλεγχος φωτογραφίας</button>
 <p id="msg" class="m" role="status"></p>
+<div id="modelbox" hidden style="border:1px dashed var(--line);border-radius:10px;padding:.6rem;margin:.6rem 0">
+<p class="m" style="margin-top:0">Ή φόρτωσε τοπικά το εκπαιδευμένο μοντέλο (<code>classes.json</code> προαιρετικό):</p>
+<div class="tabs" style="grid-template-columns:1fr 1fr;margin:0">
+<label class="btn">Φόρτωση model.onnx<input type="file" accept=".onnx" id="mfile"></label>
+<label class="btn">Φόρτωση classes.json<input type="file" accept=".json" id="cfile"></label>
+</div></div>
 <div id="out"></div>
 <h2>Τα παραδείγματά μου</h2>
 <p class="m">Διαλέξτε τι θα σημειώσετε και πατήστε πάνω στο σημείο της φωτογραφίας. Ό,τι σημειώνετε αποθηκεύεται στη Συλλογή.</p>
@@ -171,7 +178,11 @@ function mark(x,y){
 }
 async function tiles(ex){
   const free=(await sample.limits()).images.maxCount-(ex?1:0);
-  if(!clip){const b=await new Promise(f=>full.toBlob(f,'image/jpeg',.95));return[{b,x:0,y:0,w:1,h:1}]}
+  if(!clip){
+    if(full&&typeof full.toBlob==='function'){const b=await new Promise(f=>full.toBlob(f,'image/jpeg',.95));return[{b,x:0,y:0,w:1,h:1}]}
+    const c=document.createElement('canvas');c.width=full.width;c.height=full.height;c.getContext('2d').drawImage(full,0,0);
+    const b=await new Promise(f=>c.toBlob(f,'image/jpeg',.95));return[{b:b||blob,x:0,y:0,w:1,h:1}];
+  }
   if(clip)return clip.slice(0,Math.max(1,free)).map(c=>({b:c.b,c:c.c,x:0,y:0,w:1,h:1}));
   if(free<2)return[{b:blob,x:0,y:0,w:1,h:1}];
   const wide=full.width>=full.height,cols=free>=4||wide?2:1,rows=free>=4||!wide?2:1,out=[];
@@ -195,30 +206,46 @@ showMarks();
 $('coll').append($('exs'));
 function route(){const c=location.hash==='#sylogi',i=location.hash==='#istoriko';$('coll').hidden=!c;$('hist').hidden=!i;document.querySelector('main').hidden=c||i;scrollTo(0,0)}
 addEventListener('hashchange',route);route();
-$('prev').onclick=e=>{const r=$('prev').getBoundingClientRect();if(mode)mark((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
+$('prev').onclick=e=>{if(!full)return;const r=$('prev').getBoundingClientRect();if(mode)mark((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);
   if(mode==='v')circle((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height);zoom((e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height,Math.max(full.width,full.height)/8,'Σημείο που επιλέξατε')};
-document.querySelectorAll('input[type=file]:not(#ref):not([multiple])').forEach(i=>i.onchange=async()=>{
+document.querySelectorAll('input[type=file]:not(#ref):not(#mfile):not(#cfile):not(#vfile):not([multiple])').forEach(i=>i.onchange=async()=>{
   const f=i.files[0];i.value='';if(!f)return;const n=++pick;
   blob=null;current=null;clip=null;$('vbox').hidden=true;$('vid').pause();$('prev').hidden=true;$('out').textContent='';$('zooms').textContent='';ready();
   try{
     const bm=await createImageBitmap(f),s=Math.min(1,1800/Math.max(bm.width,bm.height));
-    const c=document.createElement('canvas');c.width=bm.width*s;c.height=bm.height*s;
+    const c=document.createElement('canvas');c.width=Math.max(1,Math.round(bm.width*s));c.height=Math.max(1,Math.round(bm.height*s));
     c.getContext('2d').drawImage(bm,0,0,c.width,c.height);
     const b=await new Promise(r=>c.toBlob(r,'image/jpeg',.9));
-    if(n!==pick)return;
-    blob=b;full=bm;$('prev').src=c.toDataURL('image/jpeg',.8);$('prev').hidden=false;$('msg').textContent='';
+    if(n!==pick){bm.close?.();return}
+    if(full&&typeof full.close==='function')full.close();
+    blob=b;full=bm;$('prev').src=c.toDataURL('image/jpeg',.8);$('prev').hidden=false;if(sample)$('msg').textContent='';
   }catch(e){$('msg').textContent='Η φωτογραφία δεν άνοιξε. Δοκιμάστε άλλη σε μορφή JPG ή PNG.'}
   ready();
 });
+let localOnnx=null,localClasses=null;
+async function tryLocalModel(){
+  if(!localOnnx||!window.loadLocalModel)return;
+  $('msg').textContent='Φόρτωση τοπικού μοντέλου…';
+  try{
+    const s=await window.loadLocalModel(localOnnx,localClasses);
+    sample=s;$('modelbox').hidden=true;$('msg').textContent='Το τοπικό μοντέλο φορτώθηκε.';
+  }catch(e){
+    console.error(e);
+    $('msg').textContent='Το μοντέλο δεν φορτώθηκε. Ελέγξτε ότι είναι έγκυρο model.onnx (και classes.json).';
+  }
+  ready();
+}
+$('mfile').onchange=()=>{const f=$('mfile').files[0];if(!f)return;localOnnx=f;tryLocalModel()};
+$('cfile').onchange=()=>{const f=$('cfile').files[0];if(!f)return;localClasses=f;if(localOnnx)tryLocalModel();else $('msg').textContent='Επιλέχθηκε classes.json. Επιλέξτε και το model.onnx.'};
 (async()=>{
   try{const s=await window.claude?.use('sample');if(s&&(await s.limits()).images)sample=s}catch(e){}
-  if(!sample)$('msg').textContent='Δεν βρέθηκε το μοντέλο. Ανεβάστε τα model.onnx και classes.json δίπλα στο index.html.';
+  if(!sample){$('msg').textContent='Δεν βρέθηκε το μοντέλο. Ανεβάστε τα model.onnx και classes.json δίπλα στο index.html.';$('modelbox').hidden=false}
   ready();
 })();
-function circle(x,y){
+function circle(x,y,color='#e00000'){
   const img=$('prev'),c=document.createElement('canvas'),go=()=>{
     c.width=img.naturalWidth;c.height=img.naturalHeight;const g=c.getContext('2d');g.drawImage(img,0,0);
-    g.strokeStyle='#e00000';g.lineWidth=Math.max(3,c.width/250);g.beginPath();g.arc(x*c.width,y*c.height,Math.max(c.width,c.height)/45,0,7);g.stroke();
+    g.strokeStyle=color;g.lineWidth=Math.max(3,c.width/250);g.beginPath();g.arc(x*c.width,y*c.height,Math.max(c.width,c.height)/45,0,7);g.stroke();
     img.src=c.toDataURL('image/jpeg',.85);
     return img.decode().then(snap);
   };
@@ -243,12 +270,12 @@ $('go').onclick=async()=>{
     $('zooms').textContent='';
     (()=>{let a=Array.isArray(r.spots)?r.spots:[];if(clip&&a.length&&n===pick){const k=Number(a[0].tile)||1,f=T[k-1]||T[0];a=a.filter(q=>(Number(q.tile)||1)===k);full=f.c;$('prev').src=f.c.toDataURL('image/jpeg',.85)}return a})().slice(0,60).forEach((s,i)=>{
       const t=T[(Number(s.tile)||1)-1]||T[0],x=t.x+Number(s.x)*t.w,y=t.y+Number(s.y)*t.h,z=(Number(s.size)||.1)*Math.max(t.w,t.h);
-      if(x>=0&&x<=1&&y>=0&&y<=1&&s.type!=='tropi')circle(x,y);
+      if(x>=0&&x<=1&&y>=0&&y<=1)circle(x,y,s.type==='tropi'?'#0060ff':'#e00000');
       if(x>=0&&x<=1&&y>=0&&y<=1)zoom(x,y,Math.max(full.width,full.height)*Math.min(.3,Math.max(.05,z*2)),`Ύποπτο σημείο ${i+1}: ${s.why}`);
     });
     const entry={d:new Date().toLocaleString('el-GR',{dateStyle:'short',timeStyle:'short'}),t:names[k],r:verdicts[res],c:String(r.confidence),s:String(r.seen)};
     drawing=drawing.then(()=>{if(n===pick){current=entry;entry.img=small()}save(entry)});
-  }catch(e){$('msg').textContent=e.code==='rate_limited'?'Έγιναν πολλές αναλύσεις. Δοκιμάστε ξανά αργότερα.':e.code==='not_granted'?'Χρειάζεται η άδειά σας για την ανάλυση.':'Η ανάλυση δεν ολοκληρώθηκε. Ελέγξτε τη σύνδεση και πατήστε ξανά.'}
+  }catch(e){console.error(e);$('msg').textContent=e.code==='rate_limited'?'Έγιναν πολλές αναλύσεις. Δοκιμάστε ξανά αργότερα.':e.code==='not_granted'?'Χρειάζεται η άδειά σας για την ανάλυση.':'Η ανάλυση δεν ολοκληρώθηκε. Ελέγξτε το μοντέλο και τη σύνδεση και πατήστε ξανά.'}
   finally{busy=false;ready()}
 };
 let log=[];try{log=JSON.parse(localStorage.getItem('mitelog'))||[]}catch(e){}

@@ -12,3 +12,11 @@
 
 ## Εκπαίδευση από τις φωτογραφίες της εφαρμογής
 Σελίδα «Εκπαίδευση»: σημειώστε, αποθηκεύστε, πατήστε «Λήψη πακέτου». Το ekpaidefsi.zip ανεβαίνει απευθείας στο κελί 2 του Colab, χωρίς Roboflow. Κρατήστε και τις αρχικές φωτογραφίες.
+
+## Εναλλακτικές για το Google Colab
+- **Kaggle Notebooks** (δωρεάν GPU T4/P100 εβδομαδιαία, χωρίς αποσυνδέσεις τόσο συχνές όσο το Colab). Ανεβάστε το `ekpaidefsi.zip` ως Dataset και τρέξτε το `train_local.py` (ή `yolo`).
+- **Lightning AI Studios** (δωρεάν GPU ώρες/μήνα με VS Code περιβάλλον στον browser).
+- **Τοπικά στον υπολογιστή σας**: εγκαταστήστε `pip install ultralytics onnx onnxslim` και τρέξτε:
+  `python3 train_local.py ekpaidefsi.zip`
+  (θα δημιουργήσει αυτόματα `model.onnx` σε μέγεθος `960×960` συμβατό με το `model.js` και `classes.json`).
+- **Φόρτωση χωρίς ανέβασμα στο GitHub**: αν δεν υπάρχουν `model.onnx` / `classes.json` δίπλα στο `index.html`, εμφανίζεται πλέον επιλογή τοπικής φόρτωσης μέσα από την εφαρμογή.
